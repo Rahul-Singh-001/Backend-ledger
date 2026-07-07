@@ -1,4 +1,4 @@
-const { Jwt } = require("jwt-token");
+
 const userModel=require("../models/user.model")
 const emailService=require("../services/email.service")
 const tokenBlackListModel=require("../models/blackList.model")
