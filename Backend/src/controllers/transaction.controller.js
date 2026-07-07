@@ -95,40 +95,61 @@ try{
 
     if(balance<amount){
         return res.status(400).json({
-            message:`Insufficient balance.current balance is ${balance}.Requested 
-            balance is ${amount}`
+            message:`Insufficient balance.current balance is ${balance}.Requested balance is ${amount}`
         })
     }
-    /**
-     * 5.create transaction (PENDING)
-     */
-    session=await mongoose.startSession()
-    session.startTransaction()
-    const transaction=new transactionModel({
-        fromAccount,
-        toAccount,
-        amount,
-        idempotencyKey,
-        status:"PENDING"
-    })
-    const creditLedgerEntry=await ledgerModel.create([{
-        account: toAccount,
-        amount:amount,
-        transaction:transaction._id,
-        type:"CREDIT",
-    }],{session})
+let transaction;
+    try {
 
-    const debitLedgerEntry=await ledgerModel.create([{
-        account: fromAccount,
-        amount:amount,
-        transaction:transaction._id,
-        type:"DEBIT",
-    }],{session})
-    
-    transaction.status="COMPLETED"
-    await transaction.save({session})
 
-    await session.commitTransaction()
+        /**
+         * 5. Create transaction (PENDING)
+         */
+        const session = await mongoose.startSession()
+        session.startTransaction()
+
+        transaction = (await transactionModel.create([ {
+            fromAccount,
+            toAccount,
+            amount,
+            idempotencyKey,
+            status: "PENDING"
+        } ], { session }))[ 0 ]
+
+        const debitLedgerEntry = await ledgerModel.create([ {
+            account: fromAccount,
+            amount: amount,
+            transaction: transaction._id,
+            type: "DEBIT"
+        } ], { session })
+
+        await (() => {
+            return new Promise((resolve) => setTimeout(resolve, 15 * 1000));
+        })()
+
+        const creditLedgerEntry = await ledgerModel.create([ {
+            account: toAccount,
+            amount: amount,
+            transaction: transaction._id,
+            type: "CREDIT"
+        } ], { session })
+
+        await transactionModel.findOneAndUpdate(
+            { _id: transaction._id },
+            { status: "COMPLETED" },
+            { session }
+        )
+
+
+        await session.commitTransaction()
+        
+    } catch (error) {
+
+        return res.status(400).json({
+            message: "Transaction is Pending due to some issue, please retry after sometime",
+        })
+
+    }
     /**
       *   10.send email notification
      */
